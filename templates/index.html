@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tippfuchs-Prototyp</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 900px;
+      margin: 30px auto;
+      padding: 0 16px;
+      line-height: 1.5;
+    }
+
+    h1, h2, h3 {
+      margin-top: 1.2em;
+    }
+
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    input, button {
+      padding: 10px;
+      font-size: 1rem;
+    }
+
+    button {
+      cursor: pointer;
+      width: fit-content;
+    }
+
+    .block {
+      border-top: 1px solid #ccc;
+      padding-top: 14px;
+      margin-top: 18px;
+    }
+
+    .hinweis, .fehler, .erfolg {
+      padding: 10px;
+      border: 1px solid #bbb;
+      margin: 12px 0;
+    }
+
+    .fehler {
+      border-color: #a00;
+    }
+
+    .erfolg {
+      border-color: #0a7f35;
+    }
+
+    .statuszeile {
+      margin: 8px 0;
+    }
+
+    ul, ol {
+      padding-left: 1.4em;
+    }
+
+    code {
+      background: #f3f3f3;
+      padding: 2px 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Heutiges Tippfuchs-Rätsel</h1>
+
+  {% if erfolg %}
+    <div class="erfolg" aria-live="assertive">
+      <strong>{{ erfolg }}</strong>
+    </div>
+  {% endif %}
+
+  <p>
+    {{ wortlaenge }} Buchstaben · {{ max_versuche }} Versuche
+  </p>
+
+  <div class="block">
+    <h2>Status</h2>
+
+    <p class="statuszeile">
+      <strong>Noch nicht verwendet:</strong> {{ noch_nicht_verwendet_text }}
+    </p>
+
+    <p class="statuszeile">
+      <strong>Bereits versucht:</strong> {{ bereits_verwendet_text }}
+    </p>
+
+    <p class="statuszeile">
+      <strong>Falsche Stelle:</strong> {{ falsche_stelle_text }}
+    </p>
+
+    <p class="statuszeile">
+      <strong>Richtig:</strong> {{ richtige_text }}
+    </p>
+
+    <p class="statuszeile">
+      <strong>Lösungsfortschritt:</strong> {{ fortschritt }}
+    </p>
+  </div>
+
+  <div class="block">
+    <h2>Wort eingeben</h2>
+
+    <form method="post" action="/pruefen" novalidate>
+      <label for="wort">
+        Bitte gib ein Wort mit genau {{ wortlaenge }} Buchstaben ein:
+      </label>
+
+      <input
+        type="text"
+        id="wort"
+        name="wort"
+        value="{{ aktuelles_wort }}"
+        autocomplete="off"
+        aria-describedby="eingabehilfe livehinweis"
+      >
+
+      <div id="eingabehilfe" class="hinweis">
+        Die Eingabe wird bereits während des Tippens gegen bekannte Hinweise geprüft.
+      </div>
+
+      <div id="livehinweis" class="hinweis" aria-live="polite">
+        Noch keine Prüfung während der Eingabe.
+      </div>
+
+      <button type="submit" name="action" value="pruefen">Wort prüfen</button>
+      <button type="submit" name="action" value="neu">Neues Spiel</button>
+    </form>
+
+    {% if fehler %}
+      <div class="fehler" aria-live="assertive">
+        <strong>Fehler:</strong> {{ fehler }}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="block">
+    <h2>Eingegebene Wörter</h2>
+
+    {% if versuche %}
+      <ol>
+        {% for versuch in versuche %}
+          <li>{{ versuch.wort }}</li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p>Noch keine eingegebenen Wörter.</p>
+    {% endif %}
+  </div>
+
+  <script>
+    const input = document.getElementById("wort");
+    const liveHinweis = document.getElementById("livehinweis");
+
+    const wortlaenge = {{ wortlaenge | tojson }};
+    const richtigeStellen = {{ richtige_stellen | tojson }};
+    const falscheStelle = {{ falsche_stelle | tojson }};
+    const nichtVorhanden = {{ nicht_vorhanden | tojson }};
+
+    function pruefeLive() {
+      const wort = input.value.trim().toLowerCase();
+
+      if (wort.length === 0) {
+        liveHinweis.textContent = "Noch keine Eingabe.";
+        return;
+      }
+
+      if (wort.length < wortlaenge) {
+        liveHinweis.textContent =
+          `Das Wort ist noch zu kurz. Aktuell ${wort.length} von ${wortlaenge} Buchstaben.`;
+        return;
+      }
+
+      if (wort.length > wortlaenge) {
+        liveHinweis.textContent =
+          `Du hast mehr als ${wortlaenge} Buchstaben eingegeben.`;
+        return;
+      }
+
+      for (let i = 0; i < wort.length; i++) {
+        const buchstabe = wort[i];
+
+        if (richtigeStellen[i] !== null && richtigeStellen[i] !== buchstabe) {
+          liveHinweis.textContent =
+            `An Position ${i + 1} ist bereits ${richtigeStellen[i]} als richtiger Buchstabe bekannt.`;
+          return;
+        }
+
+        if (nichtVorhanden.includes(buchstabe)) {
+          liveHinweis.textContent =
+            `Der Buchstabe ${buchstabe} kommt nach bisherigem Stand nicht vor.`;
+          return;
+        }
+
+        if (buchstabe in falscheStelle) {
+          if (falscheStelle[buchstabe].includes(i)) {
+            liveHinweis.textContent =
+              `Der Buchstabe ${buchstabe} darf nicht an Position ${i + 1} stehen.`;
+            return;
+          }
+        }
+      }
+
+      liveHinweis.textContent =
+        "Die Eingabe passt zu den bisher bekannten Hinweisen.";
+    }
+
+    input.addEventListener("input", pruefeLive);
+  </script>
+
+</body>
+</html>
